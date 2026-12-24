@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Model Compare Studio</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%23257de0'/><path d='M6 17V11M10 17V7M14 17v-4M18 17V9' stroke='white' stroke-width='2.2' stroke-linecap='round'/></svg>">
+  <link rel="stylesheet" href="css/styles.css">
+  <script>
+    // Apply the saved or system theme before first paint (no flash).
+    (function () {
+      var saved = localStorage.getItem("theme");
+      var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    })();
+  </script>
+  <script src="/vendor/plotly.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-logo" data-icon="logo"></span>
+      <div>
+        <div class="brand-name">Model Compare Studio</div>
+        <div class="brand-sub">Train and compare 20 machine learning algorithms on any table</div>
+      </div>
+    </div>
+    <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch between light and dark mode" title="Light / dark mode">
+      <span class="theme-icon-light" data-icon="moon"></span>
+      <span class="theme-icon-dark" data-icon="sun"></span>
+    </button>
+  </header>
+
+  <nav class="stepper" aria-label="Progress">
+    <ol>
+      <li><button class="step" data-step="upload" type="button"><span class="step-dot" data-icon="upload"></span><span class="step-label">Upload</span></button></li>
+      <li><button class="step" data-step="preview" type="button" disabled><span class="step-dot" data-icon="table"></span><span class="step-label">Preview</span></button></li>
+      <li><button class="step" data-step="setup" type="button" disabled><span class="step-dot" data-icon="sliders"></span><span class="step-label">Setup</span></button></li>
+      <li><button class="step" data-step="train" type="button" disabled><span class="step-dot" data-icon="cpu"></span><span class="step-label">Train</span></button></li>
+      <li><button class="step" data-step="results" type="button" disabled><span class="step-dot" data-icon="trophy"></span><span class="step-label">Results</span></button></li>
+    </ol>
+  </nav>
+
+  <main class="container">
+    <!-- 1. Upload ------------------------------------------------------- -->
+    <section class="panel" id="panel-upload" data-panel="upload">
+      <div class="panel-head">
+        <h1>Upload your data</h1>
+        <p class="muted">A CSV or Excel file with one row per example and the column names in the first row.</p>
+      </div>
+      <label class="dropzone" id="dropzone" tabindex="0">
+        <input type="file" id="file-input" accept=".csv,.txt,.tsv,.xlsx,.xls,.xlsm" hidden>
+        <span class="dropzone-icon" data-icon="cloud"></span>
+        <span class="dropzone-title">Drag and drop your file here</span>
+        <span class="muted">or <span class="link">browse your computer</span></span>
+        <span class="chips-row"><span class="chip">CSV</span><span class="chip">TXT / TSV</span><span class="chip">XLSX</span><span class="chip">XLS</span></span>
+      </label>
+      <div id="upload-status" class="upload-status" hidden></div>
+      <div id="sheet-picker" class="card sheet-picker" hidden>
+        <label for="sheet-select" class="field-label">This workbook has several sheets. Which one holds the data?</label>
+        <div class="row">
+          <select id="sheet-select" class="select"></select>
+          <button id="sheet-load" class="btn btn-primary" type="button"><span data-icon="check"></span>Load sheet</button>
+        </div>
+      </div>
+      <div id="upload-error" class="alert alert-error" hidden></div>
+    </section>
+
+    <!-- 2. Preview ------------------------------------------------------ -->
+    <section class="panel" id="panel-preview" data-panel="preview" hidden>
+      <div class="panel-head">
+        <h1>Preview <span class="file-badge" id="file-name"></span></h1>
+        <p class="muted">Check that the data looks right before you set up training.</p>
+      </div>
+      <div class="kpi-grid" id="kpis"></div>
+      <div id="load-notes"></div>
+      <div class="card">
+        <div class="card-head"><h2><span data-icon="table"></span>First rows</h2></div>
+        <div class="table-wrap"><table class="data-table" id="head-table"></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2><span data-icon="list"></span>Columns</h2></div>
+        <div class="table-wrap"><table class="data-table" id="profile-table"></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2><span data-icon="chart"></span>Explore the data</h2>
+          <div class="row wrap">
+            <select id="eda-column" class="select select-sm" aria-label="Column to chart"></select>
+            <button class="icon-btn" type="button" data-download="eda-chart" title="Download chart as PNG" aria-label="Download chart as PNG"><span data-icon="download"></span></button>
+          </div>
+        </div>
+        <div class="tabs" id="eda-tabs" role="tablist">
+          <button class="tab active" data-eda="target" type="button">Target</button>
+          <button class="tab" data-eda="hist" type="button">Histogram</button>
+          <button class="tab" data-eda="box" type="button">Box plot</button>
+          <button class="tab" data-eda="cat" type="button">Categories</button>
+          <button class="tab" data-eda="missing" type="button">Missing values</button>
+          <button class="tab" data-eda="corr" type="button">Correlations</button>
+        </div>
+        <div id="eda-message" class="empty-note" hidden></div>
+        <div id="eda-chart" class="chart chart-lg"></div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-ghost" type="button" data-goto="upload"><span data-icon="arrow-left"></span>Upload another file</button>
+        <button class="btn btn-primary" type="button" data-goto="setup">Continue to setup<span data-icon="arrow-right"></span></button>
+      </div>
+    </section>
+
+    <!-- 3. Setup -------------------------------------------------------- -->
+    <section class="panel" id="panel-setup" data-panel="setup" hidden>
+      <div class="panel-head">
+        <h1>Set up training</h1>
+        <p class="muted">Suggestions are pre-filled. Change anything you like.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2><span data-icon="target"></span>What to predict</h2></div>
+          <label class="field-label" for="target-select">Target column</label>
+          <select id="target-select" class="select"></select>
+          <p class="hint" id="target-hint"></p>
+          <label class="field-label">Task type</label>
+          <div class="segmented" id="task-seg">
+            <button type="button" data-value="classification">Classification</button>
+            <button type="button" data-value="regression">Regression</button>
+          </div>
+          <p class="hint" id="task-hint"></p>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2><span data-icon="split"></span>How to split the data</h2></div>
+          <label class="field-label" for="date-select">Date column <span class="optional">optional</span></label>
+          <select id="date-select" class="select"></select>
+          <p class="hint">If chosen, the newest 20% of rows become the test set, so models are tested on the future.</p>
+          <label class="field-label" for="group-select">Group / ID column <span class="optional">optional</span></label>
+          <select id="group-select" class="select"></select>
+          <p class="hint">If chosen (for example a customer ID), all rows of one group stay together in training or testing.</p>
+        </div>
+      </div>
+
+      <div id="setup-warning" class="alert alert-warning" hidden></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2><span data-icon="filter"></span>Columns to remove</h2>
+          <span class="muted small" id="drop-count"></span>
+        </div>
+        <p class="hint">Click a column to remove it from the inputs, or click again to keep it. Suggested columns are marked <span class="chip chip-suggest chip-inline"><span data-icon="sparkles"></span></span>. IDs and columns that contain the answer make results look good but fail in real use.</p>
+        <div class="chips-row" id="drop-chips"></div>
+        <details class="reasons" id="drop-reasons" hidden>
+          <summary>Why these columns are suggested</summary>
+          <ul id="drop-reason-list"></ul>
+        </details>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2><span data-icon="zap"></span>Speed</h2></div>
+          <div class="segmented" id="speed-seg">
+            <button type="button" data-value="quick"><span data-icon="zap"></span>Quick</button>
+            <button type="button" data-value="full"><span data-icon="layers"></span>Full</button>
+          </div>
+          <div id="quick-options" class="quick-options">
+            <label class="field-label" for="quick-rows">Rows to sample</label>
+            <select id="quick-rows" class="select">
+              <option value="1000">1,000</option><option value="2000">2,000</option>
+              <option value="5000" selected>5,000</option><option value="10000">10,000</option>
+              <option value="20000">20,000</option><option value="50000">50,000</option>
+            </select>
+          </div>
+          <p class="hint" id="speed-hint"></p>
+        </div>
+        <div class="card summary-card">
+          <div class="card-head"><h2><span data-icon="info"></span>Summary</h2></div>
+          <ul class="summary-list" id="setup-summary"></ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2><span data-icon="cpu"></span>Algorithms <span class="count-badge" id="algo-count"></span></h2>
+          <div class="row">
+            <button class="btn btn-sm btn-ghost" type="button" id="algo-all">Select all</button>
+            <button class="btn btn-sm btn-ghost" type="button" id="algo-none">Clear all</button>
+          </div>
+        </div>
+        <div class="algo-grid" id="algo-grid"></div>
+      </div>
+
+      <div id="setup-error" class="alert alert-error" hidden></div>
+      <div class="actions">
+        <button class="btn btn-ghost" type="button" data-goto="preview"><span data-icon="arrow-left"></span>Back to preview</button>
+        <button class="btn btn-primary btn-lg" type="button" id="train-btn"><span data-icon="play"></span>Start training</button>
+      </div>
+    </section>
+
+    <!-- 4. Train -------------------------------------------------------- -->
+    <section class="panel" id="panel-train" data-panel="train" hidden>
+      <div class="panel-head">
+        <h1>Training</h1>
+        <p class="muted">Models train one after another. You can watch each one finish.</p>
+      </div>
+      <div class="card train-card">
+        <div class="train-top">
+          <div class="spinner" id="train-spinner"></div>
+          <div class="train-text">
+            <div class="train-message" id="train-message">Starting...</div>
+            <div class="muted small"><span id="train-done">0</span> of <span id="train-total">0</span> models finished · <span id="train-elapsed">0s</span></div>
+          </div>
+          <div class="train-pct" id="train-pct">0%</div>
+        </div>
+        <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
+        <div class="model-chips" id="model-chips"></div>
+      </div>
+      <div id="train-error" class="alert alert-error" hidden></div>
+      <div class="actions" id="train-actions" hidden>
+        <button class="btn btn-ghost" type="button" data-goto="setup"><span data-icon="arrow-left"></span>Back to setup</button>
+      </div>
+    </section>
+
+    <!-- 5. Results ------------------------------------------------------ -->
+    <section class="panel" id="panel-results" data-panel="results" hidden>
+      <div class="panel-head">
+        <h1>Results</h1>
+        <p class="muted" id="results-sub"></p>
+      </div>
+
+      <div class="hero card" id="best-card">
+        <div class="hero-icon" data-icon="trophy"></div>
+        <div class="hero-body">
+          <div class="hero-label">Best model</div>
+          <div class="hero-name" id="best-name"></div>
+          <p class="hero-text" id="best-text"></p>
+        </div>
+      </div>
+      <div class="kpi-grid" id="best-kpis"></div>
+      <div id="results-warnings"></div>
+
+      <details class="card details-card">
+        <summary><span data-icon="settings"></span>How the data was prepared</summary>
+        <ul id="prep-list" class="prep-list"></ul>
+      </details>
+
+      <div class="card">
+        <div class="card-head">
+          <h2><span data-icon="list"></span>Leaderboard</h2>
+          <div class="row wrap">
+            <a class="btn btn-sm btn-ghost" id="dl-csv" download><span data-icon="file"></span>Results CSV</a>
+            <a class="btn btn-sm btn-primary" id="dl-model" download><span data-icon="download"></span>Best model</a>
+          </div>
+        </div>
+        <p class="hint" id="rank-hint"></p>
+        <div class="table-wrap"><table class="data-table results-table" id="results-table"></table></div>
+        <div id="failures"></div>
+      </div>
+
+      <div class="tabs tabs-big" id="result-tabs" role="tablist"></div>
+      <div id="result-views"></div>
+
+      <div class="actions">
+        <button class="btn btn-ghost" type="button" data-goto="setup"><span data-icon="sliders"></span>Change setup and train again</button>
+        <button class="btn btn-ghost" type="button" data-goto="upload"><span data-icon="upload"></span>Start with a new file</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal for enlarged charts -->
+  <div class="modal" id="modal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <h2 id="modal-title"></h2>
+        <button class="icon-btn" type="button" data-close aria-label="Close"><span data-icon="x"></span></button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
